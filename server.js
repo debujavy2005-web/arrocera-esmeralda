@@ -238,6 +238,21 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { token: newSession(S.users[0]), user: u, rev: db.rev, state: viewFor(S.users[0]) });
       }
 
+      if (p === '/api/register' && req.method === 'POST') {
+        if (tooMany(ip)) return send(res, 429, { error: 'Demasiados intentos. Espera 5 minutos.', field: 'pw' });
+        const d = await body(req), S = st();
+        const n = cl(d.n, 80).trim(), em = cl(d.em, 120).trim(), u = cl(d.u, 40).trim(), pw = String(d.pw || '');
+        if (!n || !em || !u || !pw) return send(res, 400, { error: 'Completa todos los campos.' });
+        if (!/^[^ @]+@[^ @]+[.][^ @]+$/.test(em)) return send(res, 400, { error: 'Correo no válido.', field: 'em' });
+        if (pw.length < 6) return send(res, 400, { error: 'La contraseña debe tener mínimo 6 caracteres.', field: 'pw' });
+        if (S.users.some(x => nn(x.u) === nn(u))) return send(res, 409, { error: 'Ese usuario ya existe.', field: 'u' });
+        if (!S.roles.some(r => r.n === 'Consulta')) S.roles.push({ n: 'Consulta', p: { inicio: 1, alertas: 1, registro: 1, formularios: 1, dashboard: 1, matriz: 1, reportes: 1 } });
+        S.users.push({ u, n, em, pw: hash(pw), rol: 'Consulta', bl: false });
+        saveDb();
+        return send(res, 201, { ok: true });
+      }
+      }
+
       if (p === '/api/login' && req.method === 'POST') {
         if (tooMany(ip)) return send(res, 429, { error: 'Demasiados intentos. Espera 5 minutos.', field: 'pw' });
         const d = await body(req), S = st();
