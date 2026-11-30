@@ -251,7 +251,7 @@ const server = http.createServer(async (req, res) => {
         saveDb();
         return send(res, 201, { ok: true });
       }
-      }
+      
 
       if (p === '/api/login' && req.method === 'POST') {
         if (tooMany(ip)) return send(res, 429, { error: 'Demasiados intentos. Espera 5 minutos.', field: 'pw' });
