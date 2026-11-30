@@ -207,7 +207,7 @@ function pushAlerts(list, by) {
 }
 
 /* ---------- utilidades HTTP ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const send = (res, code, obj) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(b); };
 const body = req => new Promise((ok, no) => {
   let n = 0; const c = [];
@@ -227,6 +227,17 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       if (p === '/api/vapid') return send(res, 200, { key: vapid ? vapid.publicKey : '' });
 
+      if (p === '/api/setup' && req.method === 'POST') {
+        const d = await body(req), S = st();
+        if (S.users.length) return send(res, 409, { error: 'Ya existe un administrador registrado.', field: 'u' });
+        const u = cl(d.u, 40), n = cl(d.n, 80), em = cl(d.em, 120), pw = String(d.pw || '');
+        if (!u || !n || !/^[^ @]+@[^ @]+[.][^ @]+$/.test(em)) return send(res, 400, { error: 'Completa nombre, correo y usuario válidos.', field: 'n' });
+        if (pw.length < 6) return send(res, 400, { error: 'La contraseña debe tener mínimo 6 caracteres.', field: 'pw' });
+        S.users.push({ u, n, em, pw: hash(pw), rol: 'Administrador', bl: false });
+        saveDb();
+        return send(res, 200, { token: newSession(S.users[0]), user: u, rev: db.rev, state: viewFor(S.users[0]) });
+      }
+
       if (p === '/api/login' && req.method === 'POST') {
         if (tooMany(ip)) return send(res, 429, { error: 'Demasiados intentos. Espera 5 minutos.', field: 'pw' });
         const d = await body(req), S = st();
@@ -236,6 +247,19 @@ const server = http.createServer(async (req, res) => {
         if (u.bl) return send(res, 403, { error: 'Usuario bloqueado. Contacta al administrador.', field: 'u' });
         if (!u.pw.startsWith('h:')) { u.pw = hash(d.pw); wr('db.json', db); }
         return send(res, 200, { token: newSession(u), user: u.u, rev: db.rev, state: viewFor(u) });
+      }
+
+      if (p === '/api/recover' && req.method === 'POST') {
+        if (tooMany(ip)) return send(res, 429, { error: 'Demasiados intentos. Espera 5 minutos.', field: 'pw' });
+        const d = await body(req), S = st();
+        const u = S.users.find(x => nn(x.u) === nn(d.u) && nn(x.em) === nn(d.em));
+        if (!u) { fail(ip); return send(res, 400, { error: 'Usuario o correo no coinciden.', field: 'em' }); }
+        if (u.bl) return send(res, 403, { error: 'Usuario bloqueado. Contacta al administrador.', field: 'u' });
+        const pw = String(d.pw || '');
+        if (pw.length < 6) return send(res, 400, { error: 'La contraseña debe tener mínimo 6 caracteres.', field: 'pw' });
+        u.pw = hash(pw);
+        saveDb();
+        return send(res, 200, { ok: true });
       }
 
       const user = authUser(req, url);
